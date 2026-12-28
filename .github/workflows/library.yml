@@ -1,0 +1,46 @@
+name: Library
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      ENGINE: 14f5dcf  # The engine that the app has: it has to take every skin.
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Titles, authors and licences
+        run: python3 tools/library.py site
+      - name: The engine takes every skin
+        run: |
+          git clone --quiet --filter=blob:none https://github.com/yunho7687/irisling.git "$RUNNER_TEMP/engine"
+          git -C "$RUNNER_TEMP/engine" checkout --quiet "$ENGINE"
+          g++ -std=c++20 -O1 -fsanitize=address,undefined -I"$RUNNER_TEMP/engine/main/apps/app_eyes" tools/check.cpp -o "$RUNNER_TEMP/check"
+          "$RUNNER_TEMP/check" skins/*
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+  publish:
+    name: Publish
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    concurrency: pages
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4
